@@ -15,6 +15,9 @@ build:smoke --extra_toolchains=@gcc_host//:cc_toolchain
 build:smoke --@rules_rust//rust/settings:extra_exec_rustc_env=PATH=/usr/bin:/bin
 build:smoke --@rules_rust//rust/settings:extra_rustc_env=PATH=/usr/bin:/bin
 coverage:smoke --nocache_test_results
+build:miri --config=smoke
+build:miri --extra_toolchains=@ferrocene_x86_64_unknown_linux_gnu//:rust_ferrocene_mir_toolchain
+build:miri --extra_toolchains=//toolchains/ferrocene:ferrocene_x86_64_unknown_linux_gnu_miri
 
 # ------------------------------------------------------------------------------
 # QNX AArch64 QEMU execution config (see .github/workflows/qnx_qemu_smoke.yml)
