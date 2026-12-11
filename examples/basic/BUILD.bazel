@@ -15,7 +15,9 @@
 # Built/tested in CI via: bazel {build,test,coverage} --config=smoke //examples/basic/...
 # See .github/workflows/examples.yml.
 
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_import")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//miri:defs.bzl", "miri_test")
 
 rust_library(
     name = "basic",
@@ -27,6 +29,58 @@ rust_test(
     name = "basic_test",
     crate = ":basic",
     edition = "2021",
+)
+
+miri_test(
+    name = "basic_miri_test",
+    crate = ":basic",
+    tags = ["manual"],
+)
+
+rust_library(
+    name = "miri_dependency",
+    srcs = ["src/miri_dependency.rs"],
+    edition = "2021",
+    tags = ["manual"],
+    deps = [":basic"],
+)
+
+miri_test(
+    name = "dependency_miri_test",
+    crate = ":miri_dependency",
+    tags = ["manual"],
+)
+
+rust_library(
+    name = "miri_ub",
+    srcs = ["src/miri_ub.rs"],
+    edition = "2021",
+    tags = ["manual"],
+)
+
+# Deliberately fails under Miri; run explicitly to check UB detection.
+miri_test(
+    name = "ub_miri_test",
+    crate = ":miri_ub",
+    tags = ["manual"],
+)
+
+cc_binary(
+    name = "libnative.so",
+    srcs = ["src/native.c"],
+    linkshared = True,
+)
+
+cc_import(
+    name = "native",
+    shared_library = ":libnative.so",
+)
+
+rust_binary(
+    name = "native_hello",
+    srcs = ["src/native.rs"],
+    edition = "2021",
+    link_deps = [":native"],
 )
 
 rust_binary(
