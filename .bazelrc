@@ -12,6 +12,9 @@ build --credential_helper="*.qnx.com=%workspace%/.github/tools/qnx_credential_he
 # ------------------------------------------------------------------------------
 build:smoke --extra_toolchains=//toolchains/ferrocene:ferrocene_x86_64_unknown_linux_gnu
 build:smoke --extra_toolchains=@gcc_host//:cc_toolchain
+# Rust actions do not inherit the shell's PATH. The GCC linker wrapper needs
+# realpath and dirname from the Linux host, for both target Rust binaries and
+# exec-configured host tools such as proc macros.
 build:smoke --@rules_rust//rust/settings:extra_exec_rustc_env=PATH=/usr/bin:/bin
 build:smoke --@rules_rust//rust/settings:extra_rustc_env=PATH=/usr/bin:/bin
 coverage:smoke --nocache_test_results
@@ -30,6 +33,7 @@ build:qnx-aarch64 --extra_toolchains=@score_qnx_aarch64_ifs_toolchain//:ifs-aarc
 build:qnx-aarch64 --extra_toolchains=//toolchains/ferrocene:ferrocene_aarch64_unknown_nto_qnx800
 build:qnx-aarch64 --extra_toolchains=@gcc_host//:cc_toolchain
 build:qnx-aarch64 --extra_toolchains=//toolchains/ferrocene:ferrocene_x86_64_unknown_linux_gnu
+# Cross-builds still compile host-side Rust tools with the GCC linker wrapper.
 build:qnx-aarch64 --@rules_rust//rust/settings:extra_exec_rustc_env=PATH=/usr/bin:/bin
 build:qnx-aarch64 --@rules_rust//rust/settings:experimental_use_cc_common_link=True
 build:qnx-aarch64 --@rules_rust//rust/settings:experimental_use_allocator_libraries_with_mangled_symbols=True
