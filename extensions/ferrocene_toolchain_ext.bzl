@@ -26,6 +26,7 @@ Miri artifacts backed by a prebuilt Miri sysroot archive.
 _BUILD_TMPL = """\\
 load("@rules_rust//rust:toolchain.bzl", "rust_stdlib_filegroup", "rust_toolchain")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+load("@score_toolchains_rust//miri:defs.bzl", "miri_stdlib")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -234,14 +235,54 @@ filegroup(
     ], allow_empty = True),
     visibility = ["//visibility:public"],
 )
+
+rust_stdlib_filegroup(
+    name = "rust_std_miri_target",
+    srcs = glob(["miri-sysroot/lib/rustlib/{target_triple}/lib/**"]),
+)
+
+miri_stdlib(
+    name = "rust_std_miri",
+    host = ":rust_std-{target_triple}",
+    target = ":rust_std_miri_target",
+)
+
+rust_toolchain(
+    name = "{toolchain_name}_mir",
+    rustc = ":miri-rustc.sh",
+    cargo = ":cargo",
+    rust_doc = ":rustdoc",
+    clippy_driver = ":clippy_driver",
+    rust_std = ":rust_std_miri",
+    rustc_lib = ":rustc_lib",
+    target_triple = "{target_triple}",
+    exec_triple = "{exec_triple}",
+    staticlib_ext = "{staticlib_ext}",
+    dylib_ext = "{dylib_ext}",
+    binary_ext = "{binary_ext}",
+    default_edition = "{default_edition}",
+    extra_rustc_flags = {mir_flags},
+    stdlib_linkflags = [],
+    extra_exec_rustc_flags = {extra_exec_rustc_flags},
+    env = {env},
+)
+
+toolchain(
+    name = "{toolchain_name}_mir_toolchain",
+    toolchain_type = "@rules_rust//rust:toolchain_type",
+    toolchain = ":{toolchain_name}_mir",
+    exec_compatible_with = {exec_compatible_with},
+    target_compatible_with = {target_compatible_with},
+    target_settings = ["@score_toolchains_rust//miri:compiling"],
+)
 """
 
 _RULES_RUST_MIRI_TOOLCHAIN_TMPL = """\
-load("@rules_rust//rust:toolchain.bzl", "rust_miri_toolchain")
+load("@score_toolchains_rust//miri:defs.bzl", "miri_toolchain")
 
 package(default_visibility = ["//visibility:public"])
 
-rust_miri_toolchain(
+miri_toolchain(
     name = "{toolchain_name}_miri",
     env = {env},
     miri = "@{ferrocene_repo_name}//:miri-bin",
@@ -252,11 +293,47 @@ rust_miri_toolchain(
 
 toolchain(
     name = "{toolchain_name}_miri_toolchain",
-    toolchain_type = "@rules_rust//rust:miri_toolchain_type",
+    toolchain_type = "@score_toolchains_rust//miri:toolchain_type",
     toolchain = ":{toolchain_name}_miri",
     exec_compatible_with = {exec_compatible_with},
     target_compatible_with = {target_compatible_with},
 )
+"""
+
+_MIRI_RUSTC_WRAPPER_TMPL = """#!/usr/bin/env bash
+set -euo pipefail
+toolchain_dir="$(/usr/bin/dirname "$(/usr/bin/readlink -f "${BASH_SOURCE[0]}")")"
+export LD_LIBRARY_PATH="${toolchain_dir}/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+target_mir=false
+args=()
+for arg in "$@"; do
+  if [[ "${arg}" == @* ]]; then
+    mapfile -t flags < "${arg#@}"
+    args+=("${flags[@]}")
+  else
+    args+=("${arg}")
+  fi
+done
+for arg in "${args[@]}"; do
+  if [[ "${arg}" == "-Zalways-encode-mir" ]]; then
+    target_mir=true
+  fi
+done
+if [[ "${target_mir}" == true ]]; then
+  filtered=()
+  skip_next=false
+  for arg in "${args[@]}"; do
+    if [[ "${skip_next}" == true ]]; then
+      skip_next=false
+    elif [[ "${arg}" == --sysroot ]]; then
+      skip_next=true
+    elif [[ "${arg}" != --sysroot=* ]]; then
+      filtered+=("${arg}")
+    fi
+  done
+  exec "${toolchain_dir}/bin/rustc" "${filtered[@]}" --sysroot="${toolchain_dir}/miri-sysroot"
+fi
+exec "${toolchain_dir}/bin/rustc" "$@"
 """
 
 _WRAPPER_SCRIPT_TMPL = """#!/usr/bin/env bash
@@ -335,8 +412,21 @@ def _render_build_content(args, coverage_tools_block, miri_block, llvm_tools_blo
 def _render_wrapper_script(tool, target_triple):
     return _WRAPPER_SCRIPT_TMPL.replace("__TOOL__", tool).replace("__TARGET_TRIPLE__", target_triple)
 
-def _render_miri_block():
-    return _MIRI_ARTIFACTS_TMPL
+def _render_miri_block(args):
+    return _MIRI_ARTIFACTS_TMPL.format(
+        toolchain_name = args.toolchain_name,
+        target_triple = args.target_triple,
+        exec_triple = args.exec_triple,
+        staticlib_ext = args.staticlib_ext,
+        dylib_ext = args.dylib_ext,
+        binary_ext = args.binary_ext,
+        default_edition = args.default_edition,
+        mir_flags = _fmt_list(args.extra_rustc_flags + ["-Zalways-encode-mir"]),
+        extra_exec_rustc_flags = _fmt_list(args.extra_exec_rustc_flags),
+        env = _fmt_dict(args.env),
+        exec_compatible_with = _fmt_list(args.exec_compatible_with),
+        target_compatible_with = _fmt_list(args.target_compatible_with),
+    )
 
 def _render_rules_rust_miri_toolchain_build(args):
     return _RULES_RUST_MIRI_TOOLCHAIN_TMPL.format(
@@ -408,7 +498,8 @@ def _ferrocene_toolchain_repo_impl(ctx):
             _render_wrapper_script("bin/miri", ctx.attr.target_triple),
             executable = True,
         )
-        miri_block = _render_miri_block()
+        ctx.file("miri-rustc.sh", _MIRI_RUSTC_WRAPPER_TMPL, executable = True)
+        miri_block = _render_miri_block(ctx.attr)
 
     ctx.file("BUILD.bazel", _render_build_content(ctx.attr, coverage_tools_block, miri_block, llvm_tools_block))
 

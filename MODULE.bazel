@@ -14,8 +14,19 @@ module(name = "score_toolchains_rust")
 
 bazel_dep(name = "platforms", version = "1.1.0")
 bazel_dep(name = "score_bazel_platforms", version = "1.3.0")
-bazel_dep(name = "rules_rust", version = "0.67.0")
+bazel_dep(name = "rules_rust", version = "0.75.0")
 bazel_dep(name = "rules_shell", version = "0.6.1")
+
+bazel_dep(name = "rules_cc", version = "0.2.14", dev_dependency = True)
+bazel_dep(name = "gcc_toolchain", version = "0.13.0", dev_dependency = True)
+
+gcc_host = use_extension("@gcc_toolchain//toolchain:module_extensions.bzl", "gcc_toolchains", dev_dependency = True)
+gcc_host.toolchain(
+    name = "gcc_host",
+    gcc_version = "15.2.0",
+    target_arch = "x86_64",
+)
+use_repo(gcc_host, "gcc_host")
 
 # Prebuilt Ferrocene Rust toolchains (QNX + Linux) from:
 # https://github.com/eclipse-score/ferrocene_toolchain_builder/releases/tag/1.3.1
@@ -92,6 +103,7 @@ ferrocene.toolchain(
     miri_sysroot_strip_prefix = "x86_64-pc-nto-qnx800",
     miri_sysroot_url = "https://github.com/eclipse-score/ferrocene_toolchain_builder/releases/download/1.3.1/miri-sysroot-779fbed05ae9e9fe2a04137929d99cc9b3d516fd-x86_64-pc-nto-qnx800.tar.gz",
     sha256 = "655ad0d212baf63f4dd03065735ca55cddadc86cf6bd005aeb19689e348a0023",
+    stdlib_linkflags = ["-lsocket"],
     target_compatible_with = [
         "@platforms//cpu:x86_64",
         "@platforms//os:qnx",
@@ -115,6 +127,7 @@ ferrocene.toolchain(
     miri_sysroot_strip_prefix = "aarch64-unknown-nto-qnx800",
     miri_sysroot_url = "https://github.com/eclipse-score/ferrocene_toolchain_builder/releases/download/1.3.1/miri-sysroot-779fbed05ae9e9fe2a04137929d99cc9b3d516fd-aarch64-unknown-nto-qnx800.tar.gz",
     sha256 = "a8e80da21c6abebfb31063f3815cd3a4bbb5a1466855a12043d7c243ef152715",
+    stdlib_linkflags = ["-lsocket"],
     target_compatible_with = [
         "@platforms//cpu:aarch64",
         "@platforms//os:qnx",

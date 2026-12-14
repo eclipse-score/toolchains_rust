@@ -1,0 +1,18 @@
+# Copyright (c) 2026 Contributors to the Eclipse Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+load(":defs.bzl", "miri_enabled")
+
+package(default_visibility = ["//visibility:public"])
+
+miri_enabled(
+    name = "enabled",
+    build_setting_default = False,
+)
+
+config_setting(
+    name = "compiling",
+    flag_values = {":enabled": "true"},
+)
+
+toolchain_type(name = "toolchain_type")

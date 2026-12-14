@@ -81,20 +81,31 @@ register_toolchains("@ferrocene_x86_64_unknown_linux_gnu//:rust_ferrocene_toolch
 `miri_sysroot_url` is the supported path for Miri integration. The generated repo
 expects a prebuilt Miri sysroot archive and does not build one at repository
 rule time. For the built-in Ferrocene toolchains, `score_toolchains_rust`
-re-exports a `rules_rust` Miri toolchain through the same simple public aliases:
+re-exports a SCORE-owned Miri toolchain through the same public aliases:
 
 ```bazelrc
 build:x86_64-linux --extra_toolchains=@score_toolchains_rust//toolchains/ferrocene:ferrocene_x86_64_unknown_linux_gnu_miri
 ```
 
-The base Ferrocene repos remain backward compatible because they only expose the
-direct `miri` wrapper and its artifacts. The `rules_rust` Miri toolchain is
-created in separate companion repositories and is only loaded when a `*_miri`
-alias is actually used. This keeps repositories that do not use Miri working
-with older `rules_rust` versions.
+Miri support uses the public providers from official `rules_rust`; it does not
+require the SCORE fork. Host tools retain their normal sysroot, while the target
+crate and its Rust dependencies compile with the prebuilt Miri sysroot.
 
 For custom Ferrocene archives, you can still opt in explicitly to the companion
-`rules_rust` Miri toolchain via `ferrocene_rules_rust_miri_toolchain_ext`.
+Miri toolchain via `ferrocene_rules_rust_miri_toolchain_ext`; the extension name
+is retained for compatibility.
+
+The experimental `miri_test` rule is exported from `//miri:defs.bzl`. The host
+examples can be run with:
+
+```bash
+bazel test --config=miri //examples/basic:basic_miri_test //examples/basic:dependency_miri_test
+```
+
+This PoC supports ordinary Rust crates and their Rust dependencies. Build-script
+environments, proc-macro dependencies, and native dependencies are rejected
+explicitly during analysis. The manual `//examples/basic:ub_miri_test` target
+deliberately fails with an out-of-bounds read to demonstrate UB detection.
 
 Add more `ferrocene.toolchain(...)` entries for other archives such as
 `aarch64-unknown-linux-gnu`, `aarch64-unknown-nto-qnx800`, or
